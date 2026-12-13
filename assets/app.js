@@ -16,7 +16,8 @@
     hdr && hdr.classList.toggle('is-compact', y > 40);
     if (hdr) {
       const probe = 40;
-      const light = lightZones.some(el => { const r = el.getBoundingClientRect(); return r.top <= probe && r.bottom > probe; });
+      const lit = document.querySelector('.hero.is-lit');
+      const light = (lit && lit.getBoundingClientRect().bottom > probe) || lightZones.some(el => { const r = el.getBoundingClientRect(); return r.top <= probe && r.bottom > probe; });
       hdr.classList.toggle('is-light', light);
     }
   };
@@ -49,7 +50,8 @@
 
   /* ---------- HERO: sunrise ---------- */
   const hero = document.querySelector('.hero');
-  let heroP = RM ? .72 : 0;
+  let heroP = RM ? .72 : 0, heroQ = 0;
+  const SUN_END = .68; // доля прокрутки сцены, отданная рассвету; дальше — вспышка и логотип
   if (hero) {
     const canvas = hero.querySelector('.hero__sky');
     const ctx = canvas.getContext('2d');
@@ -58,6 +60,12 @@
     const phrase = hero.querySelector('.hero__phrase');
     const bar = hero.querySelector('.hero__progress');
     const wash = hero.querySelector('.hero__wash');
+    const flash = hero.querySelector('.hero__flash');
+    const brand = hero.querySelector('.hero__brand');
+    const mark = hero.querySelector('.hero__mark-sun');
+    const l1 = hero.querySelector('.hero__mark-l1'), l2 = hero.querySelector('.hero__mark-l2');
+    const bname = hero.querySelector('.hero__name'), btag = hero.querySelector('.hero__tag');
+    const bottom = hero.querySelector('.hero__bottom'), credit = hero.querySelector('.hero__credit');
     const plate = new Image();
     plate.decoding = 'async';
     plate.src = canvas.dataset.src;
@@ -250,15 +258,53 @@
         phrase.style.opacity = a.toFixed(3);
         phrase.style.transform = `translate3d(0,${(24 * (1 - seg(p, .58, .72))).toFixed(1)}px,0)`;
       }
-      if (bar) bar.style.transform = `scaleX(${p.toFixed(4)})`;
-      if (wash) wash.style.opacity = ease(seg(p, .9, 1)).toFixed(3);
+      const q = heroQ;
+      if (bar) bar.style.transform = `scaleX(${q.toFixed(4)})`;
+      // ---- вспышка: свет солнца разрастается и заливает кадр белым
+      const fUp = ease(seg(q, SUN_END - .04, SUN_END + .09));
+      const fOut = ease(seg(q, SUN_END + .1, SUN_END + .17));
+      if (flash) {
+        flash.style.setProperty('--fx', `${fit.sx.toFixed(1)}px`);
+        flash.style.setProperty('--fy', `${(fit.hy + (sunY - fit.hy) * zoom).toFixed(1)}px`);
+        flash.style.setProperty('--fr', `${(r * (1.1 + Math.pow(fUp, 2.2) * 26)).toFixed(1)}px`);
+        flash.style.opacity = (Math.min(1, fUp * 1.4) * (1 - fOut)).toFixed(3);
+      }
+      // под вспышкой — тёплый молочный фон, на котором остаётся логотип
+      if (wash) wash.style.opacity = seg(q, SUN_END + .08, SUN_END + .1).toFixed(3);
+      const fadeUi = 1 - seg(q, SUN_END - .06, SUN_END + .02);
+      if (bottom) bottom.style.opacity = fadeUi.toFixed(3);
+      if (credit) credit.style.opacity = fadeUi.toFixed(3);
+      // ---- логотип и название
+      if (brand) {
+        const b0 = SUN_END + .1;
+        const sIn = ease(seg(q, b0, b0 + .08));
+        const nIn = ease(seg(q, b0 + .03, b0 + .12));
+        const tIn = ease(seg(q, b0 + .07, b0 + .15));
+        brand.style.opacity = seg(q, b0 - .01, b0 + .01).toFixed(3);
+        if (mark) {
+          mark.style.transform = `translateY(${(lerp(30, 0, sIn)).toFixed(2)}px)`;
+          mark.style.opacity = sIn.toFixed(3);
+          
+        }
+        if (l1) l1.style.strokeDashoffset = (1 - ease(seg(q, b0 + .01, b0 + .08))).toFixed(3);
+        if (l2) l2.style.strokeDashoffset = (1 - ease(seg(q, b0 + .03, b0 + .1))).toFixed(3);
+        if (bname) {
+          bname.style.opacity = nIn.toFixed(3);
+          bname.style.letterSpacing = `${lerp(.18, -.05, nIn).toFixed(3)}em`;
+          bname.style.filter = `blur(${lerp(8, 0, nIn).toFixed(2)}px)`;
+        }
+        if (btag) { btag.style.opacity = tIn.toFixed(3); btag.style.transform = `translateY(${lerp(12, 0, tIn).toFixed(1)}px)`; }
+      }
+      const isLit = q > SUN_END + .045;
+      if (isLit !== hero.classList.contains('is-lit')) { hero.classList.toggle('is-lit', isLit); onHeader(); }
     }
 
     const progress = () => {
       if (RM) return;
       const r = hero.getBoundingClientRect();
       const total = hero.offsetHeight - innerHeight;
-      heroP = clamp(-r.top / Math.max(1, total));
+      heroQ = clamp(-r.top / Math.max(1, total));
+      heroP = clamp(heroQ / SUN_END);
     };
     let raf = 0;
     const loop = now => {
@@ -272,7 +318,7 @@
     plate.onload = () => { layout(); kick(); };
     let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { layout(); kick(); }, 120); });
     if (plate.complete && plate.naturalWidth) { layout(); kick(); }
-    window.__hero = { get p() { return heroP; }, sun: () => fit };
+    window.__hero = { get p() { return heroP; }, get q() { return heroQ; }, sun: () => fit };
   }
 
   /* ---------- services gallery ---------- */
